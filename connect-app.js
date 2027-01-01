@@ -46,29 +46,38 @@
     location.reload();
   };
 
-  function playBeep(freq, dur) {
+    function playMelodyRing() {
     try {
       const ctx = new (window.AudioContext || window.webkitAudioContext)();
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.frequency.value = freq || 660;
-      gain.gain.value = 0.08;
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start();
-      setTimeout(() => { osc.stop(); ctx.close(); }, dur || 180);
+      const notes = [587.33, 783.99, 987.77, 1174.66]; // D5 - G5 - B5 - D6
+      notes.forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = freq;
+        const start = ctx.currentTime + i * 0.14;
+        gain.gain.setValueAtTime(0.001, start);
+        gain.gain.exponentialRampToValueAtTime(0.09, start + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + 0.35);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(start);
+        osc.stop(start + 0.36);
+      });
+      setTimeout(() => { try { ctx.close(); } catch (e) {} }, 1200);
     } catch (e) {}
   }
 
   function startRingtone() {
     stopRingtone();
-    playBeep(780, 260);
-    ringTimer = setInterval(() => playBeep(780, 260), 1400);
+    playMelodyRing();
+    ringTimer = setInterval(playMelodyRing, 2200);
   }
 
   function stopRingtone() {
     if (ringTimer) { clearInterval(ringTimer); ringTimer = null; }
   }
+
 
   function getChatId(uid1, uid2) {
     return [uid1, uid2].sort().join('__');
@@ -406,26 +415,35 @@
   document.getElementById('btnSendMsg').onclick = sendMessage;
   document.getElementById('msgInput').onkeydown = (e) => { if (e.key === 'Enter') sendMessage(); };
 
-  function setupVideoElements() {
+    function setupVideoElements() {
     const stage = document.getElementById('videoStage');
     stage.innerHTML = '';
+    stage.style.cssText = 'position:absolute;inset:0;z-index:1;display:flex;flex-direction:column;gap:6px;padding:8px;background:#070112;';
+
+    const topBox = document.createElement('div');
+    topBox.style.cssText = 'flex:1;position:relative;border-radius:18px;overflow:hidden;border:2px solid #00f0ff;background:#110424;';
     const rVid = document.createElement('video');
     rVid.id = 'remoteVideo';
     rVid.autoplay = true;
     rVid.playsInline = true;
-    rVid.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#090314;';
+    rVid.style.cssText = 'width:100%;height:100%;object-fit:cover;';
+    topBox.appendChild(rVid);
 
+    const botBox = document.createElement('div');
+    botBox.style.cssText = 'flex:1;position:relative;border-radius:18px;overflow:hidden;border:2px solid #ff007f;background:#1a0736;';
     const lVid = document.createElement('video');
     lVid.id = 'localVideo';
     lVid.autoplay = true;
     lVid.playsInline = true;
     lVid.muted = true;
-    lVid.style.cssText = 'position:absolute;top:20px;right:16px;width:105px;height:145px;border-radius:16px;object-fit:cover;border:2px solid #ec4899;z-index:3;background:#1a0b36;';
+    lVid.style.cssText = 'width:100%;height:100%;object-fit:cover;transform:scaleX(-1);';
+    botBox.appendChild(lVid);
 
-    stage.appendChild(rVid);
-    stage.appendChild(lVid);
+    stage.appendChild(topBox);
+    stage.appendChild(botBox);
     return { rVid, lVid };
   }
+
 
   function logCall(uid, peer, mode, dir) {
     fetch(DB_BASE + '/connectCallLogs/' + uid + '.json', {
