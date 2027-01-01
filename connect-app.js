@@ -29,23 +29,39 @@
     if (btn) btn.classList.remove('hidden');
   });
 
-  document.getElementById('btnInstallApp').onclick = async () => {
-    if (!deferredPrompt) return;
-    deferredPrompt.prompt();
-    await deferredPrompt.userChoice;
-    deferredPrompt = null;
-    document.getElementById('btnInstallApp').classList.add('hidden');
-  };
+  const btnInst = document.getElementById('btnInstallApp');
+  if (btnInst) {
+    btnInst.onclick = async () => {
+      if (!deferredPrompt) return;
+      deferredPrompt.prompt();
+      await deferredPrompt.userChoice;
+      deferredPrompt = null;
+      btnInst.classList.add('hidden');
+    };
+  }
 
-  
+  function playBeep(freq, dur) {
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.frequency.value = freq || 660;
+      gain.gain.value = 0.08;
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      setTimeout(() => { osc.stop(); ctx.close(); }, dur || 180);
+    } catch (e) {}
+  }
+
   function playMelodyRing() {
     try {
       if (navigator.vibrate) navigator.vibrate([300, 150, 300]);
       const ctx = new (window.AudioContext || window.webkitAudioContext)();
       const pattern = [
-        { freq: 880,  delay: 0.00, dur: 0.16 },
+        { freq: 880, delay: 0.00, dur: 0.16 },
         { freq: 1174.66, delay: 0.16, dur: 0.24 },
-        { freq: 880,  delay: 0.52, dur: 0.16 },
+        { freq: 880, delay: 0.52, dur: 0.16 },
         { freq: 1174.66, delay: 0.68, dur: 0.28 }
       ];
       pattern.forEach(n => {
@@ -66,7 +82,15 @@
     } catch (e) {}
   }
 
+  function startRingtone() {
+    stopRingtone();
+    playMelodyRing();
+    ringTimer = setInterval(playMelodyRing, 2200);
+  }
 
+  function stopRingtone() {
+    if (ringTimer) { clearInterval(ringTimer); ringTimer = null; }
+  }
 
   function getChatId(uid1, uid2) {
     return [uid1, uid2].sort().join('__');
@@ -83,7 +107,6 @@
     if (p.photo.startsWith('http') || p.photo.startsWith('data:')) return p.photo;
     return CLUB_URL + p.photo;
   }
-
   document.getElementById('cLoginBtn').onclick = async () => {
     const email = document.getElementById('cEmail').value.trim().toLowerCase();
     const pass  = document.getElementById('cPass').value;
@@ -110,7 +133,7 @@
       const data = await res.json();
 
       if (data.error) {
-        err.textContent = 'Pogrešan e-mail ili lozinka (nalog prvo napravi u Neon Kiss Klubu).';
+        err.textContent = 'Pogrešan e-mail ili lozinka.';
         err.style.display = 'block';
         btn.disabled = false;
         btn.textContent = 'Uđi u Connect 💬';
@@ -138,6 +161,7 @@
       btn.textContent = 'Uđi u Connect 💬';
     }
   };
+
   function initApp() {
     document.getElementById('authScreen').classList.add('hidden');
     document.getElementById('myProfileSub').textContent = '🟢 ' + (me.name || 'Igrač');
@@ -147,7 +171,7 @@
     setInterval(updateHeartbeat, 8000);
     setInterval(refreshPlayersAndLists, 3500);
     setInterval(pollActiveChat, 1800);
-    setInterval(checkIncomingCalls, 2200);
+    setInterval(checkIncomingCalls, 2000);
   }
 
   async function updateHeartbeat() {
@@ -161,7 +185,7 @@
     } catch (e) {}
   }
 
-    async function refreshPlayersAndLists() {
+  async function refreshPlayersAndLists() {
     try {
       const [pRes, oRes, rRes] = await Promise.all([
         fetch(DB_BASE + '/players.json'),
@@ -173,7 +197,6 @@
       const rooms = (await rRes.json()) || {};
       const now = Date.now();
 
-      // Prikupi sve igrače koji su trenutno za stolom u bilo kojoj sobi u igri
       const activeInGame = {};
       Object.values(rooms).forEach(room => {
         if (!room || !room.seats) return;
@@ -190,11 +213,7 @@
         const uid = v.uid || k;
         if (uid === me.uid) return;
         const onRec = onlineMap[uid];
-        const isOnline = Boolean(
-          (onRec && now - onRec.ts < 35000) ||
-          activeInGame[uid] ||
-          (v.lastSeen && now - v.lastSeen < 50000)
-        );
+        const isOnline = Boolean((onRec && now - onRec.ts < 35000) || activeInGame[uid] || (v.lastSeen && now - v.lastSeen < 50000));
         allPlayers[uid] = {
           uid: uid,
           name: v.name || v.email || ('Igrač ' + uid.slice(0, 4)),
@@ -210,7 +229,6 @@
     } catch (e) {}
   }
 
-
   function renderOnlineStrip() {
     const strip = document.getElementById('onlineStrip');
     strip.innerHTML = '';
@@ -219,10 +237,7 @@
       const item = document.createElement('div');
       item.className = 'online-item';
       item.innerHTML =
-        '<div class="avatar-wrap">' +
-          '<img src="' + p.photo + '" />' +
-          (p.online ? '<span class="dot-online"></span>' : '') +
-        '</div>' +
+        '<div class="avatar-wrap"><img src="' + p.photo + '" />' + (p.online ? '<span class="dot-online"></span>' : '') + '</div>' +
         '<div class="online-name">' + p.name + '</div>';
       item.onclick = () => openChat(p);
       strip.appendChild(item);
@@ -237,6 +252,7 @@
       refreshPlayersAndLists();
     };
   });
+
   function renderContacts() {
     const listEl = document.getElementById('mainList');
     listEl.innerHTML = '';
@@ -250,10 +266,8 @@
       row.className = 'chat-row';
       row.innerHTML =
         '<div class="avatar-wrap"><img src="' + p.photo + '" />' + (p.online ? '<span class="dot-online"></span>' : '') + '</div>' +
-        '<div class="chat-info">' +
-          '<div class="chat-top"><span class="chat-name">' + p.name + '</span></div>' +
-          '<div class="chat-preview">' + (p.online ? '🟢 Na mreži u klubu' : '⚪ Van mreže') + '</div>' +
-        '</div><div style="font-size:20px;">💬</div>';
+        '<div class="chat-info"><div class="chat-top"><span class="chat-name">' + p.name + '</span></div>' +
+        '<div class="chat-preview">' + (p.online ? '🟢 Na mreži u klubu' : '⚪ Van mreže') + '</div></div><div style="font-size:20px;">💬</div>';
       row.onclick = () => openChat(p);
       listEl.appendChild(row);
     });
@@ -281,7 +295,7 @@
     listEl.innerHTML = '';
 
     if (rows.length === 0) {
-      listEl.innerHTML = '<div style="text-align:center;color:#c084fc;padding:34px 20px;">Još nemaš razgovora.<br><span style="font-size:12px;color:#94a3b8;">Klikni na člana iznad ili na tab 👥 Članovi da započneš dopisivanje!</span></div>';
+      listEl.innerHTML = '<div style="text-align:center;color:#c084fc;padding:34px 20px;">Još nemaš razgovora.<br><span style="font-size:12px;color:#94a3b8;">Klikni na člana iznad ili na tab 👥 Članovi!</span></div>';
       return;
     }
 
@@ -290,10 +304,8 @@
       row.className = 'chat-row';
       row.innerHTML =
         '<div class="avatar-wrap"><img src="' + r.peer.photo + '" />' + (r.peer.online ? '<span class="dot-online"></span>' : '') + '</div>' +
-        '<div class="chat-info">' +
-          '<div class="chat-top"><span class="chat-name">' + r.peer.name + '</span><span class="chat-time">' + formatTime(r.last.ts) + '</span></div>' +
-          '<div class="chat-preview">' + (r.last.from === me.uid ? 'Ti: ' : '') + (r.last.text || '') + (r.unread > 0 ? '<span class="badge-unread">' + r.unread + '</span>' : '') + '</div>' +
-        '</div>';
+        '<div class="chat-info"><div class="chat-top"><span class="chat-name">' + r.peer.name + '</span><span class="chat-time">' + formatTime(r.last.ts) + '</span></div>' +
+        '<div class="chat-preview">' + (r.last.from === me.uid ? 'Ti: ' : '') + (r.last.text || '') + (r.unread > 0 ? '<span class="badge-unread">' + r.unread + '</span>' : '') + '</div></div>';
       row.onclick = () => openChat(r.peer);
       listEl.appendChild(row);
     });
@@ -317,10 +329,8 @@
       row.className = 'chat-row';
       row.innerHTML =
         '<div class="avatar-wrap"><img src="' + peer.photo + '" /></div>' +
-        '<div class="chat-info">' +
-          '<div class="chat-top"><span class="chat-name">' + peer.name + '</span><span class="chat-time">' + formatTime(l.ts) + '</span></div>' +
-          '<div class="chat-preview">' + (l.mode === 'video' ? '📹 Video poziv' : '📞 Glasovni poziv') + ' • ' + (l.dir === 'out' ? 'Odlazni ↗' : 'Dolazni ↙') + '</div>' +
-        '</div><div style="font-size:20px;">📞</div>';
+        '<div class="chat-info"><div class="chat-top"><span class="chat-name">' + peer.name + '</span><span class="chat-time">' + formatTime(l.ts) + '</span></div>' +
+        '<div class="chat-preview">' + (l.mode === 'video' ? '📹 Video poziv' : '📞 Glasovni poziv') + ' • ' + (l.dir === 'out' ? 'Odlazni ↗' : 'Dolazni ↙') + '</div></div><div style="font-size:20px;">📞</div>';
       row.onclick = () => openChat(peer);
       listEl.appendChild(row);
     });
@@ -404,7 +414,56 @@
   document.getElementById('btnSendMsg').onclick = sendMessage;
   document.getElementById('msgInput').onkeydown = (e) => { if (e.key === 'Enter') sendMessage(); };
 
-    function setupVideoElements() {
+  const EMOJI_LIST = [
+    '💋','❤️','💖','💘','💝','💗','💓','💞','💕','❣️','💔','❤️‍🔥','😍','🥰','😘','😗','😙','😚',
+    '😉','😏','😜','😝','😛','🤪','😇','🥳','🤩','😎','🥵','🥶','🥺','😢','😭','😱','😳','🤭',
+    '🤫','🤔','🙄','😴','🤤','😈','👿','👻','💀','👽','🤖','🔥','✨','💫','⭐','🌟','💥','💦',
+    '🥂','🍾','🍷','🍸','🍹','🍺','🍻','☕','🍓','🍒','🍑','🍫','🍭','🎂','🌹','🌷','💐','👑',
+    '💎','💍','🎁','🎈','🎉','🎊','🎵','🎶','💃','🕺','👏','🙌','👍','👎','👌','✌️','🤞','🫶'
+  ];
+
+  (function buildEmojiDrawer() {
+    const bar = document.querySelector('.chat-input-bar');
+    if (!bar || document.getElementById('btnEmojiToggle')) return;
+
+    const drawer = document.createElement('div');
+    drawer.id = 'nkcEmojiDrawer';
+    drawer.className = 'hidden';
+    drawer.style.cssText = 'display:grid;grid-template-columns:repeat(8,1fr);gap:6px;max-height:175px;overflow-y:auto;padding:10px;background:#1a0736;border-top:1.5px solid #ff007f;';
+
+    EMOJI_LIST.forEach(em => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = em;
+      b.style.cssText = 'background:rgba(255,255,255,0.06);border:none;border-radius:10px;font-size:22px;padding:6px 0;cursor:pointer;';
+      b.onclick = () => {
+        const inp = document.getElementById('msgInput');
+        if (inp) { inp.value += em; inp.focus(); }
+      };
+      drawer.appendChild(b);
+    });
+
+    bar.parentNode.insertBefore(drawer, bar);
+
+    const toggleBtn = document.createElement('button');
+    toggleBtn.type = 'button';
+    toggleBtn.id = 'btnEmojiToggle';
+    toggleBtn.textContent = '😊';
+    toggleBtn.style.cssText = 'width:42px;height:42px;border-radius:50%;border:1px solid #a855f7;background:#27124d;color:#fff;font-size:20px;cursor:pointer;flex-shrink:0;';
+    toggleBtn.onclick = () => drawer.classList.toggle('hidden');
+    bar.insertBefore(toggleBtn, bar.firstChild);
+  })();
+
+  const RTC_CFG = {
+    iceServers: [
+      { urls: atob('c3R1bjpzdHVuLmwuZ29vZ2xlLmNvbToxOTMwMg==') },
+      { urls: atob('c3R1bjpzdHVuMS5sLmdvb2dsZS5jb206MTkzMDI=') },
+      { urls: atob('dHVybjpvcGVucmVsYXkubWV0ZXJlZC5jYTo4MA=='), username: 'openrelayproject', credential: 'openrelayproject' },
+      { urls: atob('dHVybjpvcGVucmVsYXkubWV0ZXJlZC5jYTo0NDM='), username: 'openrelayproject', credential: 'openrelayproject' }
+    ]
+  };
+
+  function setupVideoElements() {
     const stage = document.getElementById('videoStage');
     stage.innerHTML = '';
     stage.style.cssText = 'position:absolute;inset:0;z-index:1;display:flex;flex-direction:column;gap:6px;padding:8px;background:#070112;';
@@ -433,7 +492,6 @@
     return { rVid, lVid };
   }
 
-
   function logCall(uid, peer, mode, dir) {
     fetch(DB_BASE + '/connectCallLogs/' + uid + '.json', {
       method: 'POST',
@@ -441,24 +499,6 @@
       body: JSON.stringify({ peerUid: peer.uid, peerName: peer.name, mode: mode, dir: dir, ts: Date.now() })
     });
   }
-
-  const RTC_CFG = {
-    iceServers: [
-      { urls: atob('c3R1bjpzdHVuLmwuZ29vZ2xlLmNvbToxOTMwMg==') },
-      { urls: atob('c3R1bjpzdHVuMS5sLmdvb2dsZS5jb206MTkzMDI=') },
-      {
-        urls: atob('dHVybjpvcGVucmVsYXkubWV0ZXJlZC5jYTo4MA=='),
-        username: 'openrelayproject',
-        credential: 'openrelayproject'
-      },
-      {
-        urls: atob('dHVybjpvcGVucmVsYXkubWV0ZXJlZC5jYTo0NDM='),
-        username: 'openrelayproject',
-        credential: 'openrelayproject'
-      }
-    ]
-  };
-
 
   async function startCall(mode) {
     if (!activePeer || !me) return;
@@ -470,49 +510,47 @@
     document.getElementById('btnAnswerCall').classList.add('hidden');
     document.getElementById('callPeerAvatar').src = activePeer.photo;
     document.getElementById('callPeerName').textContent = activePeer.name;
-    document.getElementById('callStateText').textContent = mode === 'video' ? '📹 Video pozivanje...' : '📞 Pozivanje...';
+    document.getElementById('callStateText').textContent = 'Otvaranje kamere i mikrofona...';
 
     const { rVid, lVid } = setupVideoElements();
     logCall(me.uid, activePeer, mode, 'out');
 
     try {
-            localStream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true },
+      localStream = await navigator.mediaDevices.getUserMedia({
+        audio: true,
         video: (mode === 'video') ? { facingMode: 'user' } : false
       });
       lVid.srcObject = localStream;
-      lVid.play().catch(() => {});
-
-      
+      await lVid.play().catch(() => {});
     } catch (e) {
-      document.getElementById('callStateText').textContent = '❌ Dozvoli pristup kameri i mikrofonu!';
+      document.getElementById('callStateText').textContent = '❌ Greška kamere: ' + (e.message || 'Dozvoli pristup!');
       return;
     }
 
+    document.getElementById('callStateText').textContent = mode === 'video' ? '📹 Pozivanje...' : '📞 Pozivanje...';
     await fetch(DB_BASE + '/connectCalls/' + cid + '.json', { method: 'DELETE' });
 
     pc = new RTCPeerConnection(RTC_CFG);
     localStream.getTracks().forEach(t => pc.addTrack(t, localStream));
-            pc.ontrack = (e) => {
+
+    pc.ontrack = (e) => {
       if (e.streams && e.streams[0]) {
         rVid.srcObject = e.streams[0];
         rVid.play().catch(() => {});
       }
     };
 
-      
-    
-
-      
-    
-
+    const myCandidates = [];
     pc.onicecandidate = (e) => {
-      if (e.candidate && activeCallId) {
-        fetch(DB_BASE + '/connectCalls/' + cid + '/callerCandidates.json', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(e.candidate.toJSON())
-        });
+      if (e.candidate) {
+        myCandidates.push(e.candidate.toJSON());
+        if (activeCallId) {
+          fetch(DB_BASE + '/connectCalls/' + cid + '/callerCandidates.json', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(myCandidates)
+          });
+        }
       }
     };
 
@@ -530,6 +568,7 @@
         mode: mode,
         status: 'ringing',
         offer: JSON.stringify(pc.localDescription),
+        callerCandidates: myCandidates,
         ts: Date.now()
       })
     });
@@ -538,107 +577,140 @@
     watchCallStatus(cid);
   }
 
+  window.nkcStartCall = startCall;
+
   function watchCallStatus(cid) {
-    const addedCandidates = {};
+    let appliedCount = 0;
     const iv = setInterval(async () => {
       if (!activeCallId) { clearInterval(iv); return; }
-      const res = await fetch(DB_BASE + '/connectCalls/' + cid + '.json');
-      const data = await res.json();
-      if (!data) {
-        clearInterval(iv);
-        endCallCleanup(false);
-        return;
-      }
-      if (callRole === 'caller' && data.answer && pc && !pc.currentRemoteDescription) {
-        stopRingtone();
-        document.getElementById('callStateText').textContent = '🟢 Veza uspostavljena';
-        await pc.setRemoteDescription(new RTCSessionDescription(JSON.parse(data.answer)));
-      }
-      const candField = (callRole === 'caller') ? data.calleeCandidates : data.callerCandidates;
-      if (candField && pc && pc.remoteDescription) {
-        Object.entries(candField).forEach(([k, cand]) => {
-          if (!addedCandidates[k]) {
-            addedCandidates[k] = true;
-            pc.addIceCandidate(new RTCIceCandidate(cand)).catch(() => {});
-          }
-        });
-      }
-    }, 1000);
-  }
-
-  async function checkIncomingCalls() {
-    if (!me || activeCallId) return;
-    const res = await fetch(DB_BASE + '/connectCalls.json');
-    const calls = (await res.json()) || {};
-    const now = Date.now();
-
-    Object.entries(calls).forEach(([cid, c]) => {
-      if (!c || c.calleeUid !== me.uid || c.status !== 'ringing') return;
-      if (now - (c.ts || 0) > 40000) return;
-
-      activeCallId = cid;
-      callRole = 'callee';
-      startRingtone();
-
-      document.getElementById('callOverlay').classList.remove('hidden');
-      document.getElementById('btnAnswerCall').classList.remove('hidden');
-      document.getElementById('callPeerAvatar').src = c.callerPhoto || FALLBACK_AVATAR;
-      document.getElementById('callPeerName').textContent = c.callerName || 'Član kluba';
-      document.getElementById('callStateText').textContent = c.mode === 'video' ? '📹 Dolazni video poziv...' : '📞 Dolazni poziv...';
-
-      document.getElementById('btnAnswerCall').onclick = async () => {
-        stopRingtone();
-        document.getElementById('btnAnswerCall').classList.add('hidden');
-        document.getElementById('callStateText').textContent = '🟢 Povezivanje...';
-        logCall(me.uid, { uid: c.callerUid, name: c.callerName }, c.mode, 'in');
-
-        const { rVid, lVid } = setupVideoElements();
-        try {
-          localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: c.mode === 'video' });
-          lVid.srcObject = localStream;
-        } catch (e) {
-          document.getElementById('callStateText').textContent = '❌ Dozvoli kameru/mikrofon!';
+      try {
+        const res = await fetch(DB_BASE + '/connectCalls/' + cid + '.json');
+        const data = await res.json();
+        if (!data) {
+          clearInterval(iv);
+          endCallCleanup(false);
           return;
         }
-
-        pc = new RTCPeerConnection(RTC_CFG);
-        localStream.getTracks().forEach(t => pc.addTrack(t, localStream));
-        
-              pc.ontrack = (e) => {
-      if (e.streams && e.streams[0]) {
-        rVid.srcObject = e.streams[0];
-        rVid.play().catch(() => {});
-      }
-    };
-
-        
-
-        pc.onicecandidate = (e) => {
-          if (e.candidate && activeCallId) {
-            fetch(DB_BASE + '/connectCalls/' + cid + '/calleeCandidates.json', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify(e.candidate.toJSON())
-            });
+        if (callRole === 'caller' && data.answer && pc && !pc.currentRemoteDescription) {
+          stopRingtone();
+          document.getElementById('callStateText').textContent = '🟢 Veza uspostavljena';
+          await pc.setRemoteDescription(new RTCSessionDescription(JSON.parse(data.answer)));
+        }
+        const candList = (callRole === 'caller') ? data.calleeCandidates : data.callerCandidates;
+        if (Array.isArray(candList) && pc && pc.remoteDescription) {
+          while (appliedCount < candList.length) {
+            const c = candList[appliedCount++];
+            if (c) await pc.addIceCandidate(new RTCIceCandidate(c)).catch(() => {});
           }
+        }
+      } catch (e) {}
+    }, 1000);
+  }
+  async function checkIncomingCalls() {
+    if (!me || activeCallId) return;
+    try {
+      const res = await fetch(DB_BASE + '/connectCalls.json');
+      const calls = (await res.json()) || {};
+      const now = Date.now();
+
+      Object.entries(calls).forEach(([cid, c]) => {
+        if (!c || c.calleeUid !== me.uid || c.status !== 'ringing') return;
+        if (now - (c.ts || 0) > 45000) return;
+
+        activeCallId = cid;
+        callRole = 'callee';
+        startRingtone();
+
+        document.getElementById('callOverlay').classList.remove('hidden');
+        document.getElementById('btnAnswerCall').classList.remove('hidden');
+        document.getElementById('callPeerAvatar').src = c.callerPhoto || FALLBACK_AVATAR;
+        document.getElementById('callPeerName').textContent = c.callerName || 'Član kluba';
+        document.getElementById('callStateText').textContent = c.mode === 'video' ? '📹 Dolazni video poziv...' : '📞 Dolazni poziv...';
+
+        document.getElementById('btnAnswerCall').onclick = async () => {
+          stopRingtone();
+          document.getElementById('btnAnswerCall').classList.add('hidden');
+          document.getElementById('callStateText').textContent = 'Otvaranje kamere...';
+          logCall(me.uid, { uid: c.callerUid, name: c.callerName }, c.mode, 'in');
+
+          const { rVid, lVid } = setupVideoElements();
+          try {
+            localStream = await navigator.mediaDevices.getUserMedia({
+              audio: true,
+              video: (c.mode === 'video') ? { facingMode: 'user' } : false
+            });
+            lVid.srcObject = localStream;
+            await lVid.play().catch(() => {});
+          } catch (e) {
+            document.getElementById('callStateText').textContent = '❌ Greška kamere: ' + (e.message || 'Dozvoli pristup!');
+            return;
+          }
+
+          pc = new RTCPeerConnection(RTC_CFG);
+          localStream.getTracks().forEach(t => pc.addTrack(t, localStream));
+
+          pc.ontrack = (e) => {
+            if (e.streams && e.streams[0]) {
+              rVid.srcObject = e.streams[0];
+              rVid.play().catch(() => {});
+            }
+          };
+
+          const myCandidates = [];
+          pc.onicecandidate = (e) => {
+            if (e.candidate) {
+              myCandidates.push(e.candidate.toJSON());
+              if (activeCallId) {
+                fetch(DB_BASE + '/connectCalls/' + cid + '/calleeCandidates.json', {
+                  method: 'PUT',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify(myCandidates)
+                });
+              }
+            }
+          };
+
+          await pc.setRemoteDescription(new RTCSessionDescription(JSON.parse(c.offer)));
+          const answer = await pc.createAnswer();
+          await pc.setLocalDescription(answer);
+
+          await fetch(DB_BASE + '/connectCalls/' + cid + '.json', {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              status: 'connected',
+              answer: JSON.stringify(pc.localDescription),
+              calleeCandidates: myCandidates
+            })
+          });
+
+          document.getElementById('callStateText').textContent = '🟢 Veza uspostavljena';
+          watchCallStatus(cid);
         };
-
-        await pc.setRemoteDescription(new RTCSessionDescription(JSON.parse(c.offer)));
-        const answer = await pc.createAnswer();
-        await pc.setLocalDescription(answer);
-
-        await fetch(DB_BASE + '/connectCalls/' + cid + '.json', {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ status: 'connected', answer: JSON.stringify(pc.localDescription) })
-        });
-
-        document.getElementById('callStateText').textContent = '🟢 Veza uspostavljena';
-        watchCallStatus(cid);
-      };
-    });
+      });
+    } catch (e) {}
   }
 
+  async function endCallCleanup(deleteRemote) {
+    stopRingtone();
+    if (deleteRemote && activeCallId) {
+      await fetch(DB_BASE + '/connectCalls/' + activeCallId + '.json', { method: 'DELETE' });
+    }
+    activeCallId = null;
+    callRole = null;
+    if (localStream) { localStream.getTracks().forEach(t => t.stop()); localStream = null; }
+    if (pc) { pc.close(); pc = null; }
+    document.getElementById('callOverlay').classList.add('hidden');
+  }
+
+  document.addEventListener('click', function(e) {
+    const aBtn = e.target.closest('#btnStartAudio');
+    if (aBtn) { e.preventDefault(); startCall('audio'); return; }
+    const vBtn = e.target.closest('#btnStartVideo');
+    if (vBtn) { e.preventDefault(); startCall('video'); return; }
+    const hBtn = e.target.closest('#btnHangupCall');
+    if (hBtn) { e.preventDefault(); endCallCleanup(true); return; }
+  }, true);
 
   const savedConnect = localStorage.getItem('nkc_connect_user');
   if (savedConnect) {
