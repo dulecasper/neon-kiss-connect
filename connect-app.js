@@ -163,15 +163,28 @@
     } catch (e) {}
   }
 
-  async function refreshPlayersAndLists() {
+    async function refreshPlayersAndLists() {
     try {
-      const [pRes, oRes] = await Promise.all([
+      const [pRes, oRes, rRes] = await Promise.all([
         fetch(DB_BASE + '/players.json'),
-        fetch(DB_BASE + '/connectOnline.json')
+        fetch(DB_BASE + '/connectOnline.json'),
+        fetch(DB_BASE + '/rooms.json')
       ]);
       const players = (await pRes.json()) || {};
       const onlineMap = (await oRes.json()) || {};
+      const rooms = (await rRes.json()) || {};
       const now = Date.now();
+
+      // Prikupi sve igrače koji su trenutno za stolom u bilo kojoj sobi u igri
+      const activeInGame = {};
+      Object.values(rooms).forEach(room => {
+        if (!room || !room.seats) return;
+        Object.values(room.seats).forEach(seat => {
+          if (seat && seat.uid && seat.lastSeen && (now - seat.lastSeen < 50000)) {
+            activeInGame[seat.uid] = true;
+          }
+        });
+      });
 
       allPlayers = {};
       Object.entries(players).forEach(([k, v]) => {
@@ -179,7 +192,11 @@
         const uid = v.uid || k;
         if (uid === me.uid) return;
         const onRec = onlineMap[uid];
-        const isOnline = Boolean((onRec && now - onRec.ts < 30000) || (v.lastSeen && now - v.lastSeen < 45000));
+        const isOnline = Boolean(
+          (onRec && now - onRec.ts < 35000) ||
+          activeInGame[uid] ||
+          (v.lastSeen && now - v.lastSeen < 50000)
+        );
         allPlayers[uid] = {
           uid: uid,
           name: v.name || v.email || ('Igrač ' + uid.slice(0, 4)),
@@ -194,6 +211,7 @@
       else if (activeTab === 'calls') renderCallsList();
     } catch (e) {}
   }
+
 
   function renderOnlineStrip() {
     const strip = document.getElementById('onlineStrip');
