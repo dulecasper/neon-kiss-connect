@@ -506,6 +506,11 @@
     rVid.volume = 1.0;
     rVid.style.cssText = 'width:100%;height:100%;object-fit:cover;';
     topBox.appendChild(rVid);
+    topBox.appendChild(rVid);
+    const rAud = document.createElement('audio');
+    rAud.id = 'remoteAudio';
+    rAud.autoplay = true;
+    topBox.appendChild(rAud);
 
     const botBox = document.createElement('div');
     botBox.style.cssText = 'flex:1;position:relative;border-radius:18px;overflow:hidden;border:2px solid #ff007f;background:#1a0736;';
@@ -577,6 +582,12 @@
       } else {
         remoteStream.addTrack(event.track);
       }
+             const rAud = document.getElementById('remoteAudio');
+      if (rAud) {
+        rAud.srcObject = rVid.srcObject;
+        rAud.play().catch(() => {});
+      }
+
       rVid.muted = false;
       rVid.volume = 1.0;
       rVid.play().catch(() => {
