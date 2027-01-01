@@ -38,38 +38,34 @@
   };
 
   
-
-    function playMelodyRing() {
+  function playMelodyRing() {
     try {
+      if (navigator.vibrate) navigator.vibrate([300, 150, 300]);
       const ctx = new (window.AudioContext || window.webkitAudioContext)();
-      const notes = [587.33, 783.99, 987.77, 1174.66]; // D5 - G5 - B5 - D6
-      notes.forEach((freq, i) => {
+      const pattern = [
+        { freq: 880,  delay: 0.00, dur: 0.16 },
+        { freq: 1174.66, delay: 0.16, dur: 0.24 },
+        { freq: 880,  delay: 0.52, dur: 0.16 },
+        { freq: 1174.66, delay: 0.68, dur: 0.28 }
+      ];
+      pattern.forEach(n => {
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.value = freq;
-        const start = ctx.currentTime + i * 0.14;
-        gain.gain.setValueAtTime(0.001, start);
-        gain.gain.exponentialRampToValueAtTime(0.09, start + 0.03);
-        gain.gain.exponentialRampToValueAtTime(0.001, start + 0.35);
+        osc.type = 'triangle';
+        osc.frequency.value = n.freq;
+        const t = ctx.currentTime + n.delay;
+        gain.gain.setValueAtTime(0.001, t);
+        gain.gain.exponentialRampToValueAtTime(0.65, t + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + n.dur);
         osc.connect(gain);
         gain.connect(ctx.destination);
-        osc.start(start);
-        osc.stop(start + 0.36);
+        osc.start(t);
+        osc.stop(t + n.dur + 0.02);
       });
-      setTimeout(() => { try { ctx.close(); } catch (e) {} }, 1200);
+      setTimeout(() => { try { ctx.close(); } catch (e) {} }, 1300);
     } catch (e) {}
   }
 
-  function startRingtone() {
-    stopRingtone();
-    playMelodyRing();
-    ringTimer = setInterval(playMelodyRing, 2200);
-  }
-
-  function stopRingtone() {
-    if (ringTimer) { clearInterval(ringTimer); ringTimer = null; }
-  }
 
 
   function getChatId(uid1, uid2) {
