@@ -493,12 +493,11 @@
     iceCandidatePoolSize: 10
   };
 
-    function setupVideoElements() {
+      function setupVideoElements() {
     const stage = document.getElementById('videoStage');
     stage.innerHTML = '';
     stage.style.cssText = 'position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;gap:8px;padding:10px 10px 95px 10px;background:#070112;pointer-events:none;';
 
-    // Podigni dugme za prekid veze i odgovor iznad videa (z-index: 9999)
     const hangBtn = document.getElementById('btnHangupCall');
     if (hangBtn) {
       hangBtn.style.position = 'relative';
@@ -507,6 +506,50 @@
       if (hangBtn.parentElement) {
         hangBtn.parentElement.style.position = 'relative';
         hangBtn.parentElement.style.zIndex = '9999';
+        hangBtn.parentElement.style.display = 'flex';
+        hangBtn.parentElement.style.gap = '14px';
+        hangBtn.parentElement.style.alignItems = 'center';
+        hangBtn.parentElement.style.justifyContent = 'center';
+
+        // Dugme za isključivanje mikrofona (Mute)
+        let muteMicBtn = document.getElementById('btnToggleMic');
+        if (!muteMicBtn) {
+          muteMicBtn = document.createElement('button');
+          muteMicBtn.id = 'btnToggleMic';
+          muteMicBtn.type = 'button';
+          muteMicBtn.textContent = '🎤';
+          muteMicBtn.style.cssText = 'width:54px;height:54px;border-radius:50%;border:2px solid #00f0ff;background:#1a0736;color:#fff;font-size:22px;cursor:pointer;z-index:9999;pointer-events:auto;';
+          muteMicBtn.onclick = (e) => {
+            e.preventDefault();
+            if (!localStream) return;
+            const audioTrack = localStream.getAudioTracks()[0];
+            if (audioTrack) {
+              audioTrack.enabled = !audioTrack.enabled;
+              muteMicBtn.textContent = audioTrack.enabled ? '🎤' : '🔇';
+              muteMicBtn.style.background = audioTrack.enabled ? '#1a0736' : '#ef4444';
+            }
+          };
+          hangBtn.parentElement.insertBefore(muteMicBtn, hangBtn);
+        }
+
+        // Dugme za prebacivanje zvuka (Spikerfon / Utišano)
+        let spkBtn = document.getElementById('btnToggleSpeaker');
+        if (!spkBtn) {
+          spkBtn = document.createElement('button');
+          spkBtn.id = 'btnToggleSpeaker';
+          spkBtn.type = 'button';
+          spkBtn.textContent = '🔊';
+          spkBtn.style.cssText = 'width:54px;height:54px;border-radius:50%;border:2px solid #a855f7;background:#1a0736;color:#fff;font-size:22px;cursor:pointer;z-index:9999;pointer-events:auto;';
+          spkBtn.onclick = (e) => {
+            e.preventDefault();
+            const rAud = document.getElementById('remoteAudio');
+            if (!rAud) return;
+            rAud.muted = !rAud.muted;
+            spkBtn.textContent = rAud.muted ? '🔈' : '🔊';
+            spkBtn.style.background = rAud.muted ? '#64748b' : '#1a0736';
+          };
+          hangBtn.parentElement.appendChild(spkBtn);
+        }
       }
     }
 
@@ -518,7 +561,6 @@
     rVid.playsInline = true;
     rVid.setAttribute('playsinline', '');
     rVid.setAttribute('autoplay', '');
-    // Utišavamo video da zvuk ne ide duplo (smanjuje mikrofoniju)
     rVid.muted = true;
     rVid.style.cssText = 'width:100%;height:100%;object-fit:cover;';
     topBox.appendChild(rVid);
@@ -526,7 +568,7 @@
     const rAud = document.createElement('audio');
     rAud.id = 'remoteAudio';
     rAud.autoplay = true;
-    rAud.volume = 0.85;
+    rAud.volume = 0.65;
     topBox.appendChild(rAud);
 
     const botBox = document.createElement('div');
@@ -545,6 +587,7 @@
     stage.appendChild(botBox);
     return { rVid, lVid };
   }
+
 
 
 
@@ -718,7 +761,8 @@
           const { rVid, lVid } = setupVideoElements();
           try {
             localStream = await navigator.mediaDevices.getUserMedia({
-              audio: { echoCancellation: true, noiseSuppression: true },
+              audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
+
               video: isVid ? { facingMode: 'user', width: { ideal: 480 }, height: { ideal: 360 }, frameRate: { ideal: 20 } } : false
 
             });
@@ -775,7 +819,8 @@
 
     try {
       localStream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true },
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
+
         video: (mode === 'video') ? { facingMode: 'user', width: { ideal: 480 }, height: { ideal: 360 }, frameRate: { ideal: 20 } } : false
 
       });
