@@ -493,15 +493,19 @@
     iceCandidatePoolSize: 10
   };
 
-
-
   function setupVideoElements() {
     const stage = document.getElementById('videoStage');
     stage.innerHTML = '';
-    stage.style.cssText = 'position:absolute;inset:0;z-index:1;display:flex;flex-direction:column;gap:6px;padding:8px;background:#070112;';
+    stage.style.cssText = 'position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;gap:8px;padding:10px 10px 95px 10px;background:#070112;pointer-events:none;';
+
+    // Spusti tekst statusa u mali providni baner na samom vrhu ekrana iznad videa
+    const callUi = document.querySelector('.call-ui') || document.getElementById('callStateText')?.parentElement;
+    if (callUi) {
+      callUi.style.cssText = 'position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;justify-content:space-between;align-items:center;padding:16px 12px 20px 12px;background:transparent !important;pointer-events:auto;';
+    }
 
     const topBox = document.createElement('div');
-    topBox.style.cssText = 'flex:1;position:relative;border-radius:18px;overflow:hidden;border:2px solid #00f0ff;background:#110424;';
+    topBox.style.cssText = 'flex:1;width:100%;position:relative;border-radius:18px;overflow:hidden;border:2px solid #00f0ff;background:#110424;';
     const rVid = document.createElement('video');
     rVid.id = 'remoteVideo';
     rVid.autoplay = true;
@@ -512,14 +516,14 @@
     rVid.volume = 1.0;
     rVid.style.cssText = 'width:100%;height:100%;object-fit:cover;';
     topBox.appendChild(rVid);
-    topBox.appendChild(rVid);
+
     const rAud = document.createElement('audio');
     rAud.id = 'remoteAudio';
     rAud.autoplay = true;
     topBox.appendChild(rAud);
 
     const botBox = document.createElement('div');
-    botBox.style.cssText = 'flex:1;position:relative;border-radius:18px;overflow:hidden;border:2px solid #ff007f;background:#1a0736;';
+    botBox.style.cssText = 'flex:1;width:100%;position:relative;border-radius:18px;overflow:hidden;border:2px solid #ff007f;background:#1a0736;';
     const lVid = document.createElement('video');
     lVid.id = 'localVideo';
     lVid.autoplay = true;
@@ -534,6 +538,9 @@
     stage.appendChild(botBox);
     return { rVid, lVid };
   }
+
+
+  
 
   function logCall(uid, peer, mode, dir) {
     fetch(DB_BASE + '/connectCallLogs/' + uid + '.json', {
