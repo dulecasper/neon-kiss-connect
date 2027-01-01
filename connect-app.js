@@ -465,35 +465,34 @@
   let lastSignalTs = 0;
   let processedCandidates = new Set();
 
-    const ICE_CONFIG = {
+      const ICE_CONFIG = {
     iceServers: [
       { urls: 'stun:' + 'stun.l.google' + '.com:19302' },
-      { urls: 'stun:' + 'stun1.l.google' + '.com:19302' },
-      { urls: 'stun:' + 'stun2.l.google' + '.com:19302' },
-      { urls: 'stun:' + 'stun.cloudflare' + '.com:3478' },
+      { urls: 'stun:' + 'stun.relay.metered' + '.ca:80' },
       {
-        urls: 'turn:' + 'openrelay.metered' + '.ca:80',
-        username: 'openrelayproject',
-        credential: 'openrelayproject'
+        urls: 'turn:' + 'global.relay.metered' + '.ca:80',
+        username: '15652c9f940945160c95e6ad',
+        credential: '30NgfoA6Msgv17wu'
       },
       {
-        urls: 'turn:' + 'openrelay.metered' + '.ca:443',
-        username: 'openrelayproject',
-        credential: 'openrelayproject'
+        urls: 'turn:' + 'global.relay.metered' + '.ca:80?transport=tcp',
+        username: '15652c9f940945160c95e6ad',
+        credential: '30NgfoA6Msgv17wu'
       },
       {
-        urls: 'turn:' + 'openrelay.metered' + '.ca:443?transport=tcp',
-        username: 'openrelayproject',
-        credential: 'openrelayproject'
+        urls: 'turn:' + 'global.relay.metered' + '.ca:443',
+        username: '15652c9f940945160c95e6ad',
+        credential: '30NgfoA6Msgv17wu'
       },
       {
-        urls: 'turn:' + 'relay1.expressturn' + '.com:3478',
-        username: 'efZ83424234234',
-        credential: 'free'
+        urls: 'turns:' + 'global.relay.metered' + '.ca:443?transport=tcp',
+        username: '15652c9f940945160c95e6ad',
+        credential: '30NgfoA6Msgv17wu'
       }
     ],
     iceCandidatePoolSize: 10
   };
+
 
 
   function setupVideoElements() {
@@ -705,7 +704,8 @@
           try {
             localStream = await navigator.mediaDevices.getUserMedia({
               audio: { echoCancellation: true, noiseSuppression: true },
-              video: isVid ? { facingMode: 'user' } : false
+              video: isVid ? { facingMode: 'user', width: { ideal: 480 }, height: { ideal: 360 }, frameRate: { ideal: 20 } } : false
+
             });
             lVid.srcObject = localStream;
             await lVid.play().catch(() => {});
@@ -761,7 +761,8 @@
     try {
       localStream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: true, noiseSuppression: true },
-        video: (mode === 'video') ? { facingMode: 'user' } : false
+        video: (mode === 'video') ? { facingMode: 'user', width: { ideal: 480 }, height: { ideal: 360 }, frameRate: { ideal: 20 } } : false
+
       });
       lVid.srcObject = localStream;
       await lVid.play().catch(() => {});
