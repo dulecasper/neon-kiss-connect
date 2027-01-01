@@ -493,15 +493,21 @@
     iceCandidatePoolSize: 10
   };
 
-  function setupVideoElements() {
+    function setupVideoElements() {
     const stage = document.getElementById('videoStage');
     stage.innerHTML = '';
     stage.style.cssText = 'position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;gap:8px;padding:10px 10px 95px 10px;background:#070112;pointer-events:none;';
 
-    // Spusti tekst statusa u mali providni baner na samom vrhu ekrana iznad videa
-    const callUi = document.querySelector('.call-ui') || document.getElementById('callStateText')?.parentElement;
-    if (callUi) {
-      callUi.style.cssText = 'position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;justify-content:space-between;align-items:center;padding:16px 12px 20px 12px;background:transparent !important;pointer-events:auto;';
+    // Podigni dugme za prekid veze i odgovor iznad videa (z-index: 9999)
+    const hangBtn = document.getElementById('btnHangupCall');
+    if (hangBtn) {
+      hangBtn.style.position = 'relative';
+      hangBtn.style.zIndex = '9999';
+      hangBtn.style.pointerEvents = 'auto';
+      if (hangBtn.parentElement) {
+        hangBtn.parentElement.style.position = 'relative';
+        hangBtn.parentElement.style.zIndex = '9999';
+      }
     }
 
     const topBox = document.createElement('div');
@@ -512,14 +518,15 @@
     rVid.playsInline = true;
     rVid.setAttribute('playsinline', '');
     rVid.setAttribute('autoplay', '');
-    rVid.muted = false;
-    rVid.volume = 1.0;
+    // Utišavamo video da zvuk ne ide duplo (smanjuje mikrofoniju)
+    rVid.muted = true;
     rVid.style.cssText = 'width:100%;height:100%;object-fit:cover;';
     topBox.appendChild(rVid);
 
     const rAud = document.createElement('audio');
     rAud.id = 'remoteAudio';
     rAud.autoplay = true;
+    rAud.volume = 0.85;
     topBox.appendChild(rAud);
 
     const botBox = document.createElement('div');
@@ -538,6 +545,7 @@
     stage.appendChild(botBox);
     return { rVid, lVid };
   }
+
 
 
   
@@ -599,7 +607,7 @@
         rAud.play().catch(() => {});
       }
 
-      rVid.muted = false;
+      rVid.muted = true;
       rVid.volume = 1.0;
       rVid.play().catch(() => {
         document.addEventListener('touchstart', () => {
