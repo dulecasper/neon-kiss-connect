@@ -222,30 +222,7 @@
     } catch (e) {}
   }
 
-  function renderOnlineStrip() {
-    const strip = document.getElementById('onlineStrip');
-    strip.innerHTML = '';
-    const list = Object.values(allPlayers).sort((a, b) => (b.online ? 1 : 0) - (a.online ? 1 : 0));
-    list.forEach(p => {
-      const item = document.createElement('div');
-      item.className = 'online-item';
-      item.innerHTML =
-        '<div class="avatar-wrap"><img src="' + p.photo + '" />' + (p.online ? '<span class="dot-online"></span>' : '') + '</div>' +
-        '<div class="online-name">' + p.name + '</div>';
-      item.onclick = () => openChat(p);
-      strip.appendChild(item);
-    });
-  }
-
-  document.querySelectorAll('.nav-btn').forEach(btn => {
-    btn.onclick = () => {
-      document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
-      activeTab = btn.getAttribute('data-tab');
-      refreshPlayersAndLists();
-    };
-  });
-  function renderContacts() {
+    function renderContacts() {
     const listEl = document.getElementById('mainList');
     listEl.innerHTML = '';
     const list = Object.values(allPlayers).sort((a, b) => (b.online ? 1 : 0) - (a.online ? 1 : 0));
