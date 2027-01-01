@@ -37,14 +37,7 @@
     document.getElementById('btnInstallApp').classList.add('hidden');
   };
 
-  document.getElementById('btnBackToGame').onclick = () => {
-    window.location.href = CLUB_URL;
-  };
-
-  document.getElementById('btnConnectLogout').onclick = () => {
-    localStorage.removeItem('nkc_connect_user');
-    location.reload();
-  };
+  
 
     function playMelodyRing() {
     try {
