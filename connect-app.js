@@ -497,9 +497,15 @@
 
     pc = new RTCPeerConnection(RTC_CFG);
     localStream.getTracks().forEach(t => pc.addTrack(t, localStream));
-        pc.ontrack = (e) => {
-      if (e.streams && e.streams[0]) rVid.srcObject = e.streams[0];
+            pc.ontrack = (e) => {
+      if (e.streams && e.streams[0]) {
+        rVid.srcObject = e.streams[0];
+        rVid.play().catch(() => {});
+      }
     };
+
+      
+    
 
       
     
