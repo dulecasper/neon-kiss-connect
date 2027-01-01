@@ -395,12 +395,14 @@
     return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   }
 
-  async function sendMessage() {
+    async function sendMessage() {
     if (!activePeer || !me) return;
     const inp = document.getElementById('msgInput');
     const txt = inp.value.trim();
     if (!txt) return;
     inp.value = '';
+    const dr = document.getElementById('nkcEmojiDrawer');
+    if (dr) dr.classList.add('hidden');
 
     const cid = getChatId(me.uid, activePeer.uid);
     await fetch(DB_BASE + '/connectChats/' + cid + '/messages.json', {
@@ -410,6 +412,7 @@
     });
     pollActiveChat();
   }
+
 
   document.getElementById('btnSendMsg').onclick = sendMessage;
   document.getElementById('msgInput').onkeydown = (e) => { if (e.key === 'Enter') sendMessage(); };
@@ -454,12 +457,21 @@
     bar.insertBefore(toggleBtn, bar.firstChild);
   })();
 
-  const RTC_CFG = {
+    const RTC_CFG = {
+    iceCandidatePoolSize: 10,
     iceServers: [
       { urls: atob('c3R1bjpzdHVuLmwuZ29vZ2xlLmNvbToxOTMwMg==') },
       { urls: atob('c3R1bjpzdHVuMS5sLmdvb2dsZS5jb206MTkzMDI=') },
-      { urls: atob('dHVybjpvcGVucmVsYXkubWV0ZXJlZC5jYTo4MA=='), username: 'openrelayproject', credential: 'openrelayproject' },
-      { urls: atob('dHVybjpvcGVucmVsYXkubWV0ZXJlZC5jYTo0NDM='), username: 'openrelayproject', credential: 'openrelayproject' }
+      {
+        urls: [
+          atob('dHVybjpyZWxheS5tZXRlcmVkLmNhOjgw'),
+          atob('dHVybjpyZWxheS5tZXRlcmVkLmNhOjgwP3RyYW5zcG9ydD10Y3A='),
+          atob('dHVybjpyZWxheS5tZXRlcmVkLmNhOjQ0Mw=='),
+          atob('dHVybjpyZWxheS5tZXRlcmVkLmNhOjQ0Mz90cmFuc3BvcnQ9dGNw')
+        ],
+        username: 'e8dd65b92f6dde43e4cb69d2',
+        credential: '3W2+6/e8dd65b92f'
+      }
     ]
   };
 
@@ -474,6 +486,8 @@
     rVid.id = 'remoteVideo';
     rVid.autoplay = true;
     rVid.playsInline = true;
+    rVid.muted = false;
+    rVid.volume = 1.0;
     rVid.style.cssText = 'width:100%;height:100%;object-fit:cover;';
     topBox.appendChild(rVid);
 
@@ -491,6 +505,8 @@
     stage.appendChild(botBox);
     return { rVid, lVid };
   }
+
+  
 
   function logCall(uid, peer, mode, dir) {
     fetch(DB_BASE + '/connectCallLogs/' + uid + '.json', {
@@ -533,12 +549,13 @@
     pc = new RTCPeerConnection(RTC_CFG);
     localStream.getTracks().forEach(t => pc.addTrack(t, localStream));
 
-    pc.ontrack = (e) => {
-      if (e.streams && e.streams[0]) {
-        rVid.srcObject = e.streams[0];
-        rVid.play().catch(() => {});
-      }
+        pc.ontrack = (e) => {
+      const stream = (e.streams && e.streams[0]) ? e.streams[0] : new MediaStream([e.track]);
+      rVid.srcObject = stream;
+      rVid.muted = false;
+      rVid.play().catch(() => {});
     };
+
 
     const myCandidates = [];
     pc.onicecandidate = (e) => {
@@ -649,12 +666,14 @@
           pc = new RTCPeerConnection(RTC_CFG);
           localStream.getTracks().forEach(t => pc.addTrack(t, localStream));
 
-          pc.ontrack = (e) => {
-            if (e.streams && e.streams[0]) {
-              rVid.srcObject = e.streams[0];
-              rVid.play().catch(() => {});
-            }
-          };
+              pc.ontrack = (e) => {
+      const stream = (e.streams && e.streams[0]) ? e.streams[0] : new MediaStream([e.track]);
+      rVid.srcObject = stream;
+      rVid.muted = false;
+      rVid.play().catch(() => {});
+    };
+
+          
 
           const myCandidates = [];
           pc.onicecandidate = (e) => {
