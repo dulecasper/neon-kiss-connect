@@ -446,13 +446,23 @@
     });
   }
 
-    const RTC_CFG = {
+  const RTC_CFG = {
     iceServers: [
       { urls: atob('c3R1bjpzdHVuLmwuZ29vZ2xlLmNvbToxOTMwMg==') },
       { urls: atob('c3R1bjpzdHVuMS5sLmdvb2dsZS5jb206MTkzMDI=') },
-      { urls: atob('c3R1bjpzdHVuMi5sLmdvb2dsZS5jb206MTkzMDI=') }
+      {
+        urls: atob('dHVybjpvcGVucmVsYXkubWV0ZXJlZC5jYTo4MA=='),
+        username: 'openrelayproject',
+        credential: 'openrelayproject'
+      },
+      {
+        urls: atob('dHVybjpvcGVucmVsYXkubWV0ZXJlZC5jYTo0NDM='),
+        username: 'openrelayproject',
+        credential: 'openrelayproject'
+      }
     ]
   };
+
 
   async function startCall(mode) {
     if (!activePeer || !me) return;
@@ -470,8 +480,14 @@
     logCall(me.uid, activePeer, mode, 'out');
 
     try {
-      localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: mode === 'video' });
+            localStream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true },
+        video: (mode === 'video') ? { facingMode: 'user' } : false
+      });
       lVid.srcObject = localStream;
+      lVid.play().catch(() => {});
+
+      
     } catch (e) {
       document.getElementById('callStateText').textContent = '❌ Dozvoli pristup kameri i mikrofonu!';
       return;
@@ -481,9 +497,12 @@
 
     pc = new RTCPeerConnection(RTC_CFG);
     localStream.getTracks().forEach(t => pc.addTrack(t, localStream));
-    pc.ontrack = (e) => {
+        pc.ontrack = (e) => {
       if (e.streams && e.streams[0]) rVid.srcObject = e.streams[0];
     };
+
+      
+    
 
     pc.onicecandidate = (e) => {
       if (e.candidate && activeCallId) {
@@ -582,9 +601,15 @@
 
         pc = new RTCPeerConnection(RTC_CFG);
         localStream.getTracks().forEach(t => pc.addTrack(t, localStream));
-        pc.ontrack = (e) => {
-          if (e.streams && e.streams[0]) rVid.srcObject = e.streams[0];
-        };
+        
+              pc.ontrack = (e) => {
+      if (e.streams && e.streams[0]) {
+        rVid.srcObject = e.streams[0];
+        rVid.play().catch(() => {});
+      }
+    };
+
+        
 
         pc.onicecandidate = (e) => {
           if (e.candidate && activeCallId) {
