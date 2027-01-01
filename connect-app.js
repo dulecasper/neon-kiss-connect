@@ -446,6 +446,14 @@
     });
   }
 
+    const RTC_CFG = {
+    iceServers: [
+      { urls: atob('c3R1bjpzdHVuLmwuZ29vZ2xlLmNvbToxOTMwMg==') },
+      { urls: atob('c3R1bjpzdHVuMS5sLmdvb2dsZS5jb206MTkzMDI=') },
+      { urls: atob('c3R1bjpzdHVuMi5sLmdvb2dsZS5jb206MTkzMDI=') }
+    ]
+  };
+
   async function startCall(mode) {
     if (!activePeer || !me) return;
     callRole = 'caller';
@@ -465,23 +473,30 @@
       localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: mode === 'video' });
       lVid.srcObject = localStream;
     } catch (e) {
-      document.getElementById('callStateText').textContent = '❌ Dozvoli pristup mikrofonu/kameri u pregledaču!';
+      document.getElementById('callStateText').textContent = '❌ Dozvoli pristup kameri i mikrofonu!';
       return;
     }
 
-        pc = new RTCPeerConnection({ iceServers: [{ urls: atob('c3R1bjpzdHVuLmwuZ29vZ2xlLmNvbToxOTMwMg==') }] });
+    await fetch(DB_BASE + '/connectCalls/' + cid + '.json', { method: 'DELETE' });
 
+    pc = new RTCPeerConnection(RTC_CFG);
     localStream.getTracks().forEach(t => pc.addTrack(t, localStream));
-    pc.ontrack = (e) => { rVid.srcObject = e.streams[0]; };
+    pc.ontrack = (e) => {
+      if (e.streams && e.streams[0]) rVid.srcObject = e.streams[0];
+    };
+
+    pc.onicecandidate = (e) => {
+      if (e.candidate && activeCallId) {
+        fetch(DB_BASE + '/connectCalls/' + cid + '/callerCandidates.json', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(e.candidate.toJSON())
+        });
+      }
+    };
 
     const offer = await pc.createOffer();
     await pc.setLocalDescription(offer);
-
-    await new Promise(resolve => {
-      if (pc.iceGatheringState === 'complete') resolve();
-      else pc.onicegatheringstatechange = () => { if (pc.iceGatheringState === 'complete') resolve(); };
-      setTimeout(resolve, 1800);
-    });
 
     await fetch(DB_BASE + '/connectCalls/' + cid + '.json', {
       method: 'PUT',
@@ -503,6 +518,7 @@
   }
 
   function watchCallStatus(cid) {
+    const addedCandidates = {};
     const iv = setInterval(async () => {
       if (!activeCallId) { clearInterval(iv); return; }
       const res = await fetch(DB_BASE + '/connectCalls/' + cid + '.json');
@@ -517,7 +533,16 @@
         document.getElementById('callStateText').textContent = '🟢 Veza uspostavljena';
         await pc.setRemoteDescription(new RTCSessionDescription(JSON.parse(data.answer)));
       }
-    }, 1200);
+      const candField = (callRole === 'caller') ? data.calleeCandidates : data.callerCandidates;
+      if (candField && pc && pc.remoteDescription) {
+        Object.entries(candField).forEach(([k, cand]) => {
+          if (!addedCandidates[k]) {
+            addedCandidates[k] = true;
+            pc.addIceCandidate(new RTCIceCandidate(cand)).catch(() => {});
+          }
+        });
+      }
+    }, 1000);
   }
 
   async function checkIncomingCalls() {
@@ -555,20 +580,25 @@
           return;
         }
 
-            pc = new RTCPeerConnection({ iceServers: [{ urls: atob('c3R1bjpzdHVuLmwuZ29vZ2xlLmNvbToxOTMwMg==') }] });
-
+        pc = new RTCPeerConnection(RTC_CFG);
         localStream.getTracks().forEach(t => pc.addTrack(t, localStream));
-        pc.ontrack = (e) => { rVid.srcObject = e.streams[0]; };
+        pc.ontrack = (e) => {
+          if (e.streams && e.streams[0]) rVid.srcObject = e.streams[0];
+        };
+
+        pc.onicecandidate = (e) => {
+          if (e.candidate && activeCallId) {
+            fetch(DB_BASE + '/connectCalls/' + cid + '/calleeCandidates.json', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(e.candidate.toJSON())
+            });
+          }
+        };
 
         await pc.setRemoteDescription(new RTCSessionDescription(JSON.parse(c.offer)));
         const answer = await pc.createAnswer();
         await pc.setLocalDescription(answer);
-
-        await new Promise(resolve => {
-          if (pc.iceGatheringState === 'complete') resolve();
-          else pc.onicegatheringstatechange = () => { if (pc.iceGatheringState === 'complete') resolve(); };
-          setTimeout(resolve, 1800);
-        });
 
         await fetch(DB_BASE + '/connectCalls/' + cid + '.json', {
           method: 'PATCH',
@@ -582,21 +612,6 @@
     });
   }
 
-  async function endCallCleanup(deleteRemote) {
-    stopRingtone();
-    if (deleteRemote && activeCallId) {
-      await fetch(DB_BASE + '/connectCalls/' + activeCallId + '.json', { method: 'DELETE' });
-    }
-    activeCallId = null;
-    callRole = null;
-    if (localStream) { localStream.getTracks().forEach(t => t.stop()); localStream = null; }
-    if (pc) { pc.close(); pc = null; }
-    document.getElementById('callOverlay').classList.add('hidden');
-  }
-
-  document.getElementById('btnStartAudio').onclick = () => startCall('audio');
-  document.getElementById('btnStartVideo').onclick = () => startCall('video');
-  document.getElementById('btnHangupCall').onclick = () => endCallCleanup(true);
 
   const savedConnect = localStorage.getItem('nkc_connect_user');
   if (savedConnect) {
