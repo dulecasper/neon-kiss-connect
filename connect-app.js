@@ -457,23 +457,9 @@
     bar.insertBefore(toggleBtn, bar.firstChild);
   })();
 
-    const RTC_CFG = {
-    iceCandidatePoolSize: 10,
-    iceServers: [
-      { urls: atob('c3R1bjpzdHVuLmwuZ29vZ2xlLmNvbToxOTMwMg==') },
-      { urls: atob('c3R1bjpzdHVuMS5sLmdvb2dsZS5jb206MTkzMDI=') },
-      {
-        urls: [
-          atob('dHVybjpyZWxheS5tZXRlcmVkLmNhOjgw'),
-          atob('dHVybjpyZWxheS5tZXRlcmVkLmNhOjgwP3RyYW5zcG9ydD10Y3A='),
-          atob('dHVybjpyZWxheS5tZXRlcmVkLmNhOjQ0Mw=='),
-          atob('dHVybjpyZWxheS5tZXRlcmVkLmNhOjQ0Mz90cmFuc3BvcnQ9dGNw')
-        ],
-        username: 'e8dd65b92f6dde43e4cb69d2',
-        credential: '3W2+6/e8dd65b92f'
-      }
-    ]
-  };
+  // === VIDEO I GLASOVNI POZIVI PREKO PEERJS (OBE KAMERE + ZVUK) ===
+  let peerObj = null;
+  let activeMediaCall = null;
 
   function setupVideoElements() {
     const stage = document.getElementById('videoStage');
@@ -486,8 +472,6 @@
     rVid.id = 'remoteVideo';
     rVid.autoplay = true;
     rVid.playsInline = true;
-    rVid.muted = false;
-    rVid.volume = 1.0;
     rVid.style.cssText = 'width:100%;height:100%;object-fit:cover;';
     topBox.appendChild(rVid);
 
@@ -506,8 +490,6 @@
     return { rVid, lVid };
   }
 
-  
-
   function logCall(uid, peer, mode, dir) {
     fetch(DB_BASE + '/connectCallLogs/' + uid + '.json', {
       method: 'POST',
@@ -516,17 +498,72 @@
     });
   }
 
+  function ensurePeerReady() {
+    if (peerObj && !peerObj.destroyed) return;
+    if (!me || !me.uid || typeof Peer === 'undefined') return;
+    peerObj = new Peer('nkc_' + me.uid, { debug: 0 });
+
+    peerObj.on('call', (incomingCall) => {
+      startRingtone();
+      const callerUid = incomingCall.peer.replace('nkc_', '');
+      const caller = allPlayers[callerUid] || { uid: callerUid, name: 'Član kluba', photo: FALLBACK_AVATAR };
+      const isVid = incomingCall.metadata && incomingCall.metadata.mode === 'video';
+
+      document.getElementById('callOverlay').classList.remove('hidden');
+      document.getElementById('btnAnswerCall').classList.remove('hidden');
+      document.getElementById('callPeerAvatar').src = caller.photo;
+      document.getElementById('callPeerName').textContent = caller.name;
+      document.getElementById('callStateText').textContent = isVid ? '📹 Dolazni video poziv...' : '📞 Dolazni poziv...';
+
+      activeMediaCall = incomingCall;
+
+      document.getElementById('btnAnswerCall').onclick = async () => {
+        stopRingtone();
+        document.getElementById('btnAnswerCall').classList.add('hidden');
+        document.getElementById('callStateText').textContent = 'Otvaranje kamere...';
+        logCall(me.uid, caller, isVid ? 'video' : 'audio', 'in');
+
+        const { rVid, lVid } = setupVideoElements();
+        try {
+          localStream = await navigator.mediaDevices.getUserMedia({
+            audio: true,
+            video: isVid ? { facingMode: 'user' } : false
+          });
+          lVid.srcObject = localStream;
+          await lVid.play().catch(() => {});
+        } catch (e) {
+          document.getElementById('callStateText').textContent = '❌ Dozvoli kameru i mikrofon!';
+          return;
+        }
+
+        incomingCall.answer(localStream);
+        incomingCall.on('stream', (remoteStream) => {
+          document.getElementById('callStateText').textContent = '🟢 Veza aktivna';
+          rVid.srcObject = remoteStream;
+          rVid.play().catch(() => {});
+        });
+        incomingCall.on('close', () => endCallCleanup());
+      };
+
+      incomingCall.on('close', () => endCallCleanup());
+    });
+  }
+
+  setInterval(ensurePeerReady, 2500);
+
   async function startCall(mode) {
     if (!activePeer || !me) return;
-    callRole = 'caller';
-    const cid = getChatId(me.uid, activePeer.uid);
-    activeCallId = cid;
+    ensurePeerReady();
+    if (!peerObj) {
+      alert('Povezivanje video servera, probaj ponovo za 2 sekunde.');
+      return;
+    }
 
     document.getElementById('callOverlay').classList.remove('hidden');
     document.getElementById('btnAnswerCall').classList.add('hidden');
     document.getElementById('callPeerAvatar').src = activePeer.photo;
     document.getElementById('callPeerName').textContent = activePeer.name;
-    document.getElementById('callStateText').textContent = 'Otvaranje kamere i mikrofona...';
+    document.getElementById('callStateText').textContent = 'Otvaranje kamere...';
 
     const { rVid, lVid } = setupVideoElements();
     logCall(me.uid, activePeer, mode, 'out');
@@ -539,197 +576,47 @@
       lVid.srcObject = localStream;
       await lVid.play().catch(() => {});
     } catch (e) {
-      document.getElementById('callStateText').textContent = '❌ Greška kamere: ' + (e.message || 'Dozvoli pristup!');
+      document.getElementById('callStateText').textContent = '❌ Dozvoli kameru i mikrofon!';
       return;
     }
 
     document.getElementById('callStateText').textContent = mode === 'video' ? '📹 Pozivanje...' : '📞 Pozivanje...';
-    await fetch(DB_BASE + '/connectCalls/' + cid + '.json', { method: 'DELETE' });
+    startRingtone();
 
-    pc = new RTCPeerConnection(RTC_CFG);
-    localStream.getTracks().forEach(t => pc.addTrack(t, localStream));
+    const call = peerObj.call('nkc_' + activePeer.uid, localStream, { metadata: { mode: mode } });
+    activeMediaCall = call;
 
-        pc.ontrack = (e) => {
-      const stream = (e.streams && e.streams[0]) ? e.streams[0] : new MediaStream([e.track]);
-      rVid.srcObject = stream;
-      rVid.muted = false;
+    call.on('stream', (remoteStream) => {
+      stopRingtone();
+      document.getElementById('callStateText').textContent = '🟢 Veza aktivna';
+      rVid.srcObject = remoteStream;
       rVid.play().catch(() => {});
-    };
-
-
-    const myCandidates = [];
-    pc.onicecandidate = (e) => {
-      if (e.candidate) {
-        myCandidates.push(e.candidate.toJSON());
-        if (activeCallId) {
-          fetch(DB_BASE + '/connectCalls/' + cid + '/callerCandidates.json', {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(myCandidates)
-          });
-        }
-      }
-    };
-
-    const offer = await pc.createOffer();
-    await pc.setLocalDescription(offer);
-
-    await fetch(DB_BASE + '/connectCalls/' + cid + '.json', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        callerUid: me.uid,
-        callerName: me.name,
-        callerPhoto: resolvePhoto(me),
-        calleeUid: activePeer.uid,
-        mode: mode,
-        status: 'ringing',
-        offer: JSON.stringify(pc.localDescription),
-        callerCandidates: myCandidates,
-        ts: Date.now()
-      })
     });
 
-    startRingtone();
-    watchCallStatus(cid);
+    call.on('close', () => endCallCleanup());
+    call.on('error', () => {
+      stopRingtone();
+      document.getElementById('callStateText').textContent = '❌ Sagovornik nije dostupan u Connect-u';
+    });
   }
 
   window.nkcStartCall = startCall;
 
-  function watchCallStatus(cid) {
-    let appliedCount = 0;
-    const iv = setInterval(async () => {
-      if (!activeCallId) { clearInterval(iv); return; }
-      try {
-        const res = await fetch(DB_BASE + '/connectCalls/' + cid + '.json');
-        const data = await res.json();
-        if (!data) {
-          clearInterval(iv);
-          endCallCleanup(false);
-          return;
-        }
-        if (callRole === 'caller' && data.answer && pc && !pc.currentRemoteDescription) {
-          stopRingtone();
-          document.getElementById('callStateText').textContent = '🟢 Veza uspostavljena';
-          await pc.setRemoteDescription(new RTCSessionDescription(JSON.parse(data.answer)));
-        }
-        const candList = (callRole === 'caller') ? data.calleeCandidates : data.callerCandidates;
-        if (Array.isArray(candList) && pc && pc.remoteDescription) {
-          while (appliedCount < candList.length) {
-            const c = candList[appliedCount++];
-            if (c) await pc.addIceCandidate(new RTCIceCandidate(c)).catch(() => {});
-          }
-        }
-      } catch (e) {}
-    }, 1000);
-  }
-  async function checkIncomingCalls() {
-    if (!me || activeCallId) return;
-    try {
-      const res = await fetch(DB_BASE + '/connectCalls.json');
-      const calls = (await res.json()) || {};
-      const now = Date.now();
+  function checkIncomingCalls() {}
 
-      Object.entries(calls).forEach(([cid, c]) => {
-        if (!c || c.calleeUid !== me.uid || c.status !== 'ringing') return;
-        if (now - (c.ts || 0) > 45000) return;
-
-        activeCallId = cid;
-        callRole = 'callee';
-        startRingtone();
-
-        document.getElementById('callOverlay').classList.remove('hidden');
-        document.getElementById('btnAnswerCall').classList.remove('hidden');
-        document.getElementById('callPeerAvatar').src = c.callerPhoto || FALLBACK_AVATAR;
-        document.getElementById('callPeerName').textContent = c.callerName || 'Član kluba';
-        document.getElementById('callStateText').textContent = c.mode === 'video' ? '📹 Dolazni video poziv...' : '📞 Dolazni poziv...';
-
-        document.getElementById('btnAnswerCall').onclick = async () => {
-          stopRingtone();
-          document.getElementById('btnAnswerCall').classList.add('hidden');
-          document.getElementById('callStateText').textContent = 'Otvaranje kamere...';
-          logCall(me.uid, { uid: c.callerUid, name: c.callerName }, c.mode, 'in');
-
-          const { rVid, lVid } = setupVideoElements();
-          try {
-            localStream = await navigator.mediaDevices.getUserMedia({
-              audio: true,
-              video: (c.mode === 'video') ? { facingMode: 'user' } : false
-            });
-            lVid.srcObject = localStream;
-            await lVid.play().catch(() => {});
-          } catch (e) {
-            document.getElementById('callStateText').textContent = '❌ Greška kamere: ' + (e.message || 'Dozvoli pristup!');
-            return;
-          }
-
-          pc = new RTCPeerConnection(RTC_CFG);
-          localStream.getTracks().forEach(t => pc.addTrack(t, localStream));
-
-              pc.ontrack = (e) => {
-      const stream = (e.streams && e.streams[0]) ? e.streams[0] : new MediaStream([e.track]);
-      rVid.srcObject = stream;
-      rVid.muted = false;
-      rVid.play().catch(() => {});
-    };
-
-          
-
-          const myCandidates = [];
-          pc.onicecandidate = (e) => {
-            if (e.candidate) {
-              myCandidates.push(e.candidate.toJSON());
-              if (activeCallId) {
-                fetch(DB_BASE + '/connectCalls/' + cid + '/calleeCandidates.json', {
-                  method: 'PUT',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify(myCandidates)
-                });
-              }
-            }
-          };
-
-          await pc.setRemoteDescription(new RTCSessionDescription(JSON.parse(c.offer)));
-          const answer = await pc.createAnswer();
-          await pc.setLocalDescription(answer);
-
-          await fetch(DB_BASE + '/connectCalls/' + cid + '.json', {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              status: 'connected',
-              answer: JSON.stringify(pc.localDescription),
-              calleeCandidates: myCandidates
-            })
-          });
-
-          document.getElementById('callStateText').textContent = '🟢 Veza uspostavljena';
-          watchCallStatus(cid);
-        };
-      });
-    } catch (e) {}
-  }
-
-  async function endCallCleanup(deleteRemote) {
+  function endCallCleanup() {
     stopRingtone();
-    if (deleteRemote && activeCallId) {
-      await fetch(DB_BASE + '/connectCalls/' + activeCallId + '.json', { method: 'DELETE' });
-    }
-    activeCallId = null;
-    callRole = null;
+    if (activeMediaCall) { try { activeMediaCall.close(); } catch (e) {} activeMediaCall = null; }
     if (localStream) { localStream.getTracks().forEach(t => t.stop()); localStream = null; }
-    if (pc) { pc.close(); pc = null; }
     document.getElementById('callOverlay').classList.add('hidden');
   }
 
   document.addEventListener('click', function(e) {
-    const aBtn = e.target.closest('#btnStartAudio');
-    if (aBtn) { e.preventDefault(); startCall('audio'); return; }
-    const vBtn = e.target.closest('#btnStartVideo');
-    if (vBtn) { e.preventDefault(); startCall('video'); return; }
-    const hBtn = e.target.closest('#btnHangupCall');
-    if (hBtn) { e.preventDefault(); endCallCleanup(true); return; }
+    if (e.target.closest('#btnStartAudio')) { e.preventDefault(); startCall('audio'); return; }
+    if (e.target.closest('#btnStartVideo')) { e.preventDefault(); startCall('video'); return; }
+    if (e.target.closest('#btnHangupCall')) { e.preventDefault(); endCallCleanup(); return; }
   }, true);
+
 
   const savedConnect = localStorage.getItem('nkc_connect_user');
   if (savedConnect) {
