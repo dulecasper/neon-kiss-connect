@@ -465,29 +465,36 @@
   let lastSignalTs = 0;
   let processedCandidates = new Set();
 
-  const ICE_CONFIG = {
+    const ICE_CONFIG = {
     iceServers: [
       { urls: 'stun:' + 'stun.l.google' + '.com:19302' },
       { urls: 'stun:' + 'stun1.l.google' + '.com:19302' },
+      { urls: 'stun:' + 'stun2.l.google' + '.com:19302' },
       { urls: 'stun:' + 'stun.cloudflare' + '.com:3478' },
       {
-        urls: 'turn:' + 'a.relay.metered' + '.ca:80',
-        username: 'e8dd65b92f62d3e36cae5981',
-        credential: '2635675658958845'
+        urls: 'turn:' + 'openrelay.metered' + '.ca:80',
+        username: 'openrelayproject',
+        credential: 'openrelayproject'
       },
       {
-        urls: 'turn:' + 'a.relay.metered' + '.ca:443',
-        username: 'e8dd65b92f62d3e36cae5981',
-        credential: '2635675658958845'
+        urls: 'turn:' + 'openrelay.metered' + '.ca:443',
+        username: 'openrelayproject',
+        credential: 'openrelayproject'
       },
       {
-        urls: 'turn:' + 'a.relay.metered' + '.ca:443?transport=tcp',
-        username: 'e8dd65b92f62d3e36cae5981',
-        credential: '2635675658958845'
+        urls: 'turn:' + 'openrelay.metered' + '.ca:443?transport=tcp',
+        username: 'openrelayproject',
+        credential: 'openrelayproject'
+      },
+      {
+        urls: 'turn:' + 'relay1.expressturn' + '.com:3478',
+        username: 'efZ83424234234',
+        credential: 'free'
       }
     ],
     iceCandidatePoolSize: 10
   };
+
 
   function setupVideoElements() {
     const stage = document.getElementById('videoStage');
@@ -555,7 +562,7 @@
     } catch (e) {}
   }
 
-  function createPeerConnection(callId, role, rVid) {
+    function createPeerConnection(callId, role, rVid) {
     if (rtcPc) { try { rtcPc.close(); } catch (e) {} }
     processedCandidates.clear();
     rtcPc = new RTCPeerConnection(ICE_CONFIG);
@@ -566,23 +573,21 @@
 
     const remoteStream = new MediaStream();
     rVid.srcObject = remoteStream;
+    let receivedTracks = 0;
 
-     rtcPc.ontrack = (event) => {
+    rtcPc.ontrack = (event) => {
+      receivedTracks++;
       stopRingtone();
-      document.getElementById('callStateText').textContent = '🟢 Veza aktivna';
-
-      // Sakrij veliki avatar da ne pokriva kameru druge osobe
-          const av = document.getElementById('callPeerAvatar');
-    if (av) av.style.display = '';
-
-      
+      const av = document.getElementById('callPeerAvatar');
+      if (av) av.style.display = 'none';
 
       if (event.streams && event.streams[0]) {
         rVid.srcObject = event.streams[0];
       } else {
         remoteStream.addTrack(event.track);
       }
-             const rAud = document.getElementById('remoteAudio');
+
+      const rAud = document.getElementById('remoteAudio');
       if (rAud) {
         rAud.srcObject = rVid.srcObject;
         rAud.play().catch(() => {});
@@ -591,10 +596,14 @@
       rVid.muted = false;
       rVid.volume = 1.0;
       rVid.play().catch(() => {
-        document.addEventListener('touchstart', () => rVid.play(), { once: true });
+        document.addEventListener('touchstart', () => {
+          rVid.play();
+          if (rAud) rAud.play();
+        }, { once: true });
       });
-    };
 
+      document.getElementById('callStateText').textContent = '🟢 Veza aktivna (' + rtcPc.iceConnectionState + ' | T:' + receivedTracks + ')';
+    };
 
     rtcPc.onicecandidate = (event) => {
       if (event.candidate && callId) {
@@ -609,17 +618,19 @@
     rtcPc.oniceconnectionstatechange = () => {
       if (!rtcPc) return;
       const st = rtcPc.iceConnectionState;
+      document.getElementById('callStateText').textContent = '📡 Mreža: ' + st + ' | Trake: ' + receivedTracks;
       if (st === 'connected' || st === 'completed') {
         stopRingtone();
-        document.getElementById('callStateText').textContent = '🟢 Veza aktivna';
+        document.getElementById('callStateText').textContent = '🟢 Povezano! (Trake: ' + receivedTracks + ')';
       } else if (st === 'failed') {
-        document.getElementById('callStateText').textContent = '⚠️ Ponovno povezivanje...';
+        document.getElementById('callStateText').textContent = '❌ Mreža blokirana (ICE failed)';
         try { rtcPc.restartIce(); } catch (e) {}
       }
     };
 
     return rtcPc;
   }
+
   async function syncWebRTCSignaling() {
     if (!rtcPc || !activeCallId || !currentCallPeerUid) return;
     const isCaller = activeCallId.startsWith(me.uid + '_');
