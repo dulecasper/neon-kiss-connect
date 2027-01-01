@@ -460,7 +460,7 @@
     // === VIDEO I GLASOVNI POZIVI (DIREKTAN WEBRTC + FIREBASE) ===
   let rtcPc = null;
   let currentCallPeerUid = null;
-  let activeCallId = null;
+   activeCallId = null;
   let callHandled = false;
   let lastSignalTs = 0;
   let processedCandidates = new Set();
