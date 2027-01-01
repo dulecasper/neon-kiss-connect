@@ -457,9 +457,34 @@
     bar.insertBefore(toggleBtn, bar.firstChild);
   })();
 
-  // === VIDEO I GLASOVNI POZIVI PREKO PEERJS (OBE KAMERE + ZVUK) ===
+    // === VIDEO I GLASOVNI POZIVI PREKO PEERJS + FIREBASE SIGNALIZACIJA ===
   let peerObj = null;
   let activeMediaCall = null;
+  let currentCallPeerUid = null;
+  let callHandled = false;
+
+  // Besplatni javni STUN + TURN serveri za probijanje 4G/5G i Wi-Fi blokada
+  const ICE_CONFIG = {
+    iceServers: [
+      { urls: 'stun:https://google.com' },
+      { urls: 'stun:https://google.com' },
+      {
+        urls: 'turn:openrelay.metered.ca:80',
+        username: 'openrelayproject',
+        credential: 'openrelayproject'
+      },
+      {
+        urls: 'turn:openrelay.metered.ca:443',
+        username: 'openrelayproject',
+        credential: 'openrelayproject'
+      },
+      {
+        urls: 'turn:openrelay.metered.ca:443?transport=tcp',
+        username: 'openrelayproject',
+        credential: 'openrelayproject'
+      }
+    ]
+  };
 
   function setupVideoElements() {
     const stage = document.getElementById('videoStage');
@@ -472,6 +497,8 @@
     rVid.id = 'remoteVideo';
     rVid.autoplay = true;
     rVid.playsInline = true;
+    rVid.muted = false;
+    rVid.volume = 1.0;
     rVid.style.cssText = 'width:100%;height:100%;object-fit:cover;';
     topBox.appendChild(rVid);
 
@@ -498,16 +525,82 @@
     });
   }
 
+  // Slanje signala drugoj osobi preko Firebase-a (npr. prekid poziva)
+  async function sendCallSignal(targetUid, type) {
+    if (!targetUid || !me) return;
+    try {
+      await fetch(DB_BASE + '/connectSignals/' + targetUid + '.json', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ from: me.uid, type: type, ts: Date.now() })
+      });
+    } catch (e) {}
+  }
+
+  // Provera da li je druga osoba prekinula poziv
+  async function checkIncomingCalls() {
+    if (!me || !me.uid) return;
+    try {
+      const res = await fetch(DB_BASE + '/connectSignals/' + me.uid + '.json');
+      const sig = await res.json();
+      if (sig && sig.type === 'hangup' && (Date.now() - sig.ts < 15000)) {
+        await fetch(DB_BASE + '/connectSignals/' + me.uid + '.json', { method: 'DELETE' });
+        endCallCleanup(false);
+      }
+    } catch (e) {}
+  }
+
+  function bindRemoteStream(call, rVid) {
+    call.on('stream', (remoteStream) => {
+      stopRingtone();
+      document.getElementById('callStateText').textContent = '🟢 Veza aktivna';
+      rVid.srcObject = remoteStream;
+      rVid.muted = false;
+      rVid.volume = 1.0;
+      rVid.play().catch(() => {
+        // Ako pregledač blokira zvuk, pusti ga na prvi dodir ekrana
+        document.addEventListener('touchstart', () => rVid.play(), { once: true });
+      });
+    });
+
+    // Praćenje ako veza pukne na mrežnom nivou
+    if (call.peerConnection) {
+      call.peerConnection.oniceconnectionstatechange = () => {
+        const state = call.peerConnection.iceConnectionState;
+        if (state === 'disconnected' || state === 'closed' || state === 'failed') {
+          endCallCleanup(false);
+        }
+      };
+    }
+
+    call.on('close', () => endCallCleanup(false));
+    call.on('error', () => endCallCleanup(false));
+  }
+
   function ensurePeerReady() {
     if (peerObj && !peerObj.destroyed) return;
     if (!me || !me.uid || typeof Peer === 'undefined') return;
-    peerObj = new Peer('nkc_' + me.uid, { debug: 0 });
+
+    peerObj = new Peer('nkc_' + me.uid, {
+      debug: 0,
+      config: ICE_CONFIG
+    });
 
     peerObj.on('call', (incomingCall) => {
+      if (activeMediaCall) {
+        incomingCall.close();
+        return;
+      }
+
       startRingtone();
+      callHandled = false;
       const callerUid = incomingCall.peer.replace('nkc_', '');
+      currentCallPeerUid = callerUid;
       const caller = allPlayers[callerUid] || { uid: callerUid, name: 'Član kluba', photo: FALLBACK_AVATAR };
       const isVid = incomingCall.metadata && incomingCall.metadata.mode === 'video';
+
+      // Brišemo stare signale pre početka novog poziva
+      fetch(DB_BASE + '/connectSignals/' + me.uid + '.json', { method: 'DELETE' }).catch(() => {});
 
       document.getElementById('callOverlay').classList.remove('hidden');
       document.getElementById('btnAnswerCall').classList.remove('hidden');
@@ -518,34 +611,32 @@
       activeMediaCall = incomingCall;
 
       document.getElementById('btnAnswerCall').onclick = async () => {
+        if (callHandled) return;
+        callHandled = true;
         stopRingtone();
         document.getElementById('btnAnswerCall').classList.add('hidden');
-        document.getElementById('callStateText').textContent = 'Otvaranje kamere...';
+        document.getElementById('callStateText').textContent = 'Otvaranje kamere i mikrofona...';
         logCall(me.uid, caller, isVid ? 'video' : 'audio', 'in');
 
         const { rVid, lVid } = setupVideoElements();
         try {
           localStream = await navigator.mediaDevices.getUserMedia({
-            audio: true,
+            audio: { echoCancellation: true, noiseSuppression: true },
             video: isVid ? { facingMode: 'user' } : false
           });
           lVid.srcObject = localStream;
           await lVid.play().catch(() => {});
         } catch (e) {
           document.getElementById('callStateText').textContent = '❌ Dozvoli kameru i mikrofon!';
+          setTimeout(() => endCallCleanup(true), 2000);
           return;
         }
 
         incomingCall.answer(localStream);
-        incomingCall.on('stream', (remoteStream) => {
-          document.getElementById('callStateText').textContent = '🟢 Veza aktivna';
-          rVid.srcObject = remoteStream;
-          rVid.play().catch(() => {});
-        });
-        incomingCall.on('close', () => endCallCleanup());
+        bindRemoteStream(incomingCall, rVid);
       };
 
-      incomingCall.on('close', () => endCallCleanup());
+      incomingCall.on('close', () => endCallCleanup(false));
     });
   }
 
@@ -559,24 +650,28 @@
       return;
     }
 
+    currentCallPeerUid = activePeer.uid;
+    fetch(DB_BASE + '/connectSignals/' + me.uid + '.json', { method: 'DELETE' }).catch(() => {});
+
     document.getElementById('callOverlay').classList.remove('hidden');
     document.getElementById('btnAnswerCall').classList.add('hidden');
     document.getElementById('callPeerAvatar').src = activePeer.photo;
     document.getElementById('callPeerName').textContent = activePeer.name;
-    document.getElementById('callStateText').textContent = 'Otvaranje kamere...';
+    document.getElementById('callStateText').textContent = 'Otvaranje kamere i mikrofona...';
 
     const { rVid, lVid } = setupVideoElements();
     logCall(me.uid, activePeer, mode, 'out');
 
     try {
       localStream = await navigator.mediaDevices.getUserMedia({
-        audio: true,
+        audio: { echoCancellation: true, noiseSuppression: true },
         video: (mode === 'video') ? { facingMode: 'user' } : false
       });
       lVid.srcObject = localStream;
       await lVid.play().catch(() => {});
     } catch (e) {
       document.getElementById('callStateText').textContent = '❌ Dozvoli kameru i mikrofon!';
+      setTimeout(() => endCallCleanup(false), 2000);
       return;
     }
 
@@ -586,36 +681,42 @@
     const call = peerObj.call('nkc_' + activePeer.uid, localStream, { metadata: { mode: mode } });
     activeMediaCall = call;
 
-    call.on('stream', (remoteStream) => {
-      stopRingtone();
-      document.getElementById('callStateText').textContent = '🟢 Veza aktivna';
-      rVid.srcObject = remoteStream;
-      rVid.play().catch(() => {});
-    });
+    bindRemoteStream(call, rVid);
 
-    call.on('close', () => endCallCleanup());
     call.on('error', () => {
       stopRingtone();
       document.getElementById('callStateText').textContent = '❌ Sagovornik nije dostupan u Connect-u';
+      setTimeout(() => endCallCleanup(false), 2000);
     });
   }
 
   window.nkcStartCall = startCall;
 
-  function checkIncomingCalls() {}
-
-  function endCallCleanup() {
+  function endCallCleanup(notifyPeer = true) {
     stopRingtone();
-    if (activeMediaCall) { try { activeMediaCall.close(); } catch (e) {} activeMediaCall = null; }
-    if (localStream) { localStream.getTracks().forEach(t => t.stop()); localStream = null; }
+    if (notifyPeer && currentCallPeerUid) {
+      sendCallSignal(currentCallPeerUid, 'hangup');
+    }
+    currentCallPeerUid = null;
+    if (activeMediaCall) {
+      try { activeMediaCall.close(); } catch (e) {}
+      activeMediaCall = null;
+    }
+    if (localStream) {
+      localStream.getTracks().forEach(t => t.stop());
+      localStream = null;
+    }
+    const stage = document.getElementById('videoStage');
+    if (stage) stage.innerHTML = '';
     document.getElementById('callOverlay').classList.add('hidden');
   }
 
   document.addEventListener('click', function(e) {
     if (e.target.closest('#btnStartAudio')) { e.preventDefault(); startCall('audio'); return; }
     if (e.target.closest('#btnStartVideo')) { e.preventDefault(); startCall('video'); return; }
-    if (e.target.closest('#btnHangupCall')) { e.preventDefault(); endCallCleanup(); return; }
+    if (e.target.closest('#btnHangupCall')) { e.preventDefault(); endCallCleanup(true); return; }
   }, true);
+
 
 
   const savedConnect = localStorage.getItem('nkc_connect_user');
