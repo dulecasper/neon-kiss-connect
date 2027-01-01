@@ -562,9 +562,16 @@
     const remoteStream = new MediaStream();
     rVid.srcObject = remoteStream;
 
-    rtcPc.ontrack = (event) => {
+     rtcPc.ontrack = (event) => {
       stopRingtone();
       document.getElementById('callStateText').textContent = '🟢 Veza aktivna';
+
+      // Sakrij veliki avatar da ne pokriva kameru druge osobe
+          const av = document.getElementById('callPeerAvatar');
+    if (av) av.style.display = '';
+
+      
+
       if (event.streams && event.streams[0]) {
         rVid.srcObject = event.streams[0];
       } else {
@@ -576,6 +583,7 @@
         document.addEventListener('touchstart', () => rVid.play(), { once: true });
       });
     };
+
 
     rtcPc.onicecandidate = (event) => {
       if (event.candidate && callId) {
