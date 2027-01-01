@@ -466,8 +466,10 @@
   // Besplatni javni STUN + TURN serveri za probijanje 4G/5G i Wi-Fi blokada
   const ICE_CONFIG = {
     iceServers: [
-      { urls: 'stun:https://google.com' },
-      { urls: 'stun:https://google.com' },
+            { urls: 'stun:' + 'stun.l.google' + '.com:19302' },
+      { urls: 'stun:' + 'stun1.l.google' + '.com:19302' },
+
+      
       {
         urls: 'turn:openrelay.metered.ca:80',
         username: 'openrelayproject',
